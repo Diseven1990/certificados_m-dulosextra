@@ -32,20 +32,20 @@ th{color:var(--muted);font-size:13px;font-weight:700;background:#f3f6fb}td{font-
 <label>Módulo<select id="course" required></select></label>
 <label>Nota (%)<input id="grade" type="number" min="0" max="100" step="1" required></label>
 <label>Nome do formando<input id="student" maxlength="200" required></label>
-<label>Código do formando<input id="code" maxlength="48" required></label>
-<label>Número do Cartão de Cidadão<input id="cc" maxlength="48" required></label>
+<label>Número de formando<input id="code" inputmode="numeric" pattern="[0-9]+" maxlength="48" required></label>
 <div class="actions"><button class="primary">Pré-visualizar PDF</button></div></form>
 <section id="review" hidden><iframe id="preview" title="Pré-visualização do certificado"></iframe><div class="actions"><span id="summary"></span><button id="confirm" class="primary">Confirmar emissão</button></div></section>
 </article>
 <article id="history" hidden><h2>Certificados emitidos</h2>
-<form id="searchForm" class="filters"><label>Pesquisar por nome ou código<input id="search" type="search" maxlength="200"></label><label>Módulo<select id="filterCourse"><option value="">Todos</option></select></label><div class="actions"><button class="primary">Pesquisar</button></div></form>
-<div class="scroll"><table><thead><tr><th>Formando</th><th>Código</th><th>Módulo</th><th>Nota</th><th>Modelo</th><th>Data</th><th>PDF</th></tr></thead><tbody id="results"></tbody></table></div>
+<form id="searchForm" class="filters"><label>Pesquisar por nome ou número de formando<input id="search" type="search" maxlength="200"></label><label>Módulo<select id="filterCourse"><option value="">Todos</option></select></label><div class="actions"><button class="primary">Pesquisar</button></div></form>
+<div class="scroll"><table><thead><tr><th>Formando</th><th>Número de formando</th><th>Módulo</th><th>Nota</th><th>Modelo</th><th>Data</th><th>PDF</th></tr></thead><tbody id="results"></tbody></table></div>
 <div class="actions"><button id="previous">Anterior</button><span id="page"></span><button id="next">Seguinte</button></div>
 </article></section>
 <p id="status" role="status" aria-live="polite"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-<script src="js/config.js"></script>
-<script type="module" src="js/certificates.js"></script>
+<script src="js/config.js?v=numero-formando"></script>
+<script type="module" src="js/certificates.js?v=numero-formando"></script>
 </body>
 </html>
+

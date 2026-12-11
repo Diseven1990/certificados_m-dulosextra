@@ -77,22 +77,51 @@ fields.issueForm.addEventListener("submit", async event => {
   event.preventDefault();
   clearDraft();
   const version = formVersion;
-  const name = fields.student.value.trim(), code = fields.code.value.trim(), cc = fields.cc.value.trim();
+  const name = fields.student.value.trim(), code = fields.code.value.trim();
   const grade = fields.grade.valueAsNumber, course = courses.find(item => item.id === fields.course.value);
-  if (!name || !code || !cc || !course || !Number.isInteger(grade) || grade < 0 || grade > 100) return status("Verifica os campos e introduz uma nota inteira de 0 a 100.");
+  if (!/^[0-9]+$/.test(code)) return status("Introduz um número de formando válido.");
+  if (!name || !course || !Number.isInteger(grade) || grade < 0 || grade > 100) return status("Verifica os campos e introduz uma nota inteira de 0 a 100.");
   const button = event.submitter;
   button.disabled = true;
   status("A preparar o PDF…");
   try {
     const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
     const gold = grade >= course.rules.goldFrom;
-    const response = await fetch(gold ? course.templates.gold : course.templates.grey);
-    if (!response.ok) throw new Error("Modelo indisponível");
+    const variant = gold ? "ouro" : "cin";
+    const key = course.id + "_" + variant;
+    const { frame, canvas, number, image } = window.CERT_NUMBER_LAYOUT[key];
+    const [response, artwork] = await Promise.all([
+      fetch(gold ? course.templates.gold : course.templates.grey),
+      fetch("templates/numeros/" + image + ".jpg")
+    ]);
+    if (!response.ok || !artwork.ok) throw new Error("Modelo indisponível");
     const pdf = await PDFDocument.load(await response.arrayBuffer());
     const regular = await pdf.embedFont(StandardFonts.Helvetica);
     const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-    for (const [field, text, font] of [["name", name, regular], ["cc", cc, regular], ["grade", grade + "%", bold]]) {
-      const {x, y, w, fontSize, pageIndex} = course.fields[field];
+    const cover = pdf.getPage(0);
+    const scaleX = cover.getWidth() / canvas[0];
+    const scaleY = cover.getHeight() / canvas[1];
+    const [left, top, patchWidth, patchHeight] = frame;
+    cover.drawImage(await pdf.embedJpg(await artwork.arrayBuffer()), {
+      x: left * scaleX,
+      y: cover.getHeight() - (top + patchHeight) * scaleY,
+      width: patchWidth * scaleX,
+      height: patchHeight * scaleY
+    });
+    const [numberX, numberY, numberSize] = number;
+    const numberField = {
+      x: numberX * scaleX,
+      y: cover.getHeight() - numberY * scaleY,
+      w: (canvas[0] - numberX - 600) * scaleX,
+      fontSize: numberSize * scaleY,
+      pageIndex: 0
+    };
+    for (const [layout, text, font] of [
+      [course.fields.name, name, regular],
+      [numberField, code, regular],
+      [course.fields.grade, grade + "%", bold]
+    ]) {
+      const {x, y, w, fontSize, pageIndex} = layout;
       const width = font.widthOfTextAtSize(text, fontSize);
       const size = width > w ? fontSize * w / width : fontSize;
       pdf.getPage(pageIndex).drawText(text, {x,y,size,font,color:rgb(...course.style.textColorRgb)});
@@ -238,7 +267,7 @@ exportButton.onclick = async () => {
     if (member !== sessionMember) return;
     const dateFormat = new Intl.DateTimeFormat("pt-PT", {timeZone:"Europe/Lisbon"});
     const sheet = utils.aoa_to_sheet([
-      ["Formando", "Código do formando", "Módulo", "Nota (%)", "Modelo", "Data de emissão"],
+      ["Formando", "Número de formando", "Módulo", "Nota (%)", "Modelo", "Data de emissão"],
       ...rows.map(item => [
         item.student_name,
         item.student_code,
@@ -259,3 +288,5 @@ exportButton.onclick = async () => {
 };
 
 loadSession().catch(fail);
+
+
