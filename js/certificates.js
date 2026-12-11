@@ -26,7 +26,7 @@ async function loadSession() {
   const { data: { session } } = await db.auth.getSession();
   member = null;
   if (session) {
-    const { data, error } = await db.from("mav_certificate_members").select("username").maybeSingle();
+    const { data, error } = await db.from("mav_certificate_members").select("username,can_delete").maybeSingle();
     if (error) throw error;
     member = data;
   }
@@ -171,7 +171,8 @@ async function refreshHistory() {
     for (const value of [item.student_name,item.student_code,course,item.grade + "%",item.model === "ouro" ? "Ouro" : "Cinzento",new Date(item.emitted_at).toLocaleDateString("pt-PT",{timeZone:"Europe/Lisbon"})]) row.insertCell().textContent = value;
     const action = document.createElement("button");
     action.textContent = "Descarregar PDF";
-    row.insertCell().append(action);
+    const actions = row.insertCell();
+    actions.append(action);
     action.onclick = async () => {
       action.disabled = true;
       try {
@@ -182,6 +183,27 @@ async function refreshHistory() {
       } catch (error) { fail(error); }
       finally { action.disabled = false; }
     };
+    if (member?.can_delete) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "danger";
+      remove.textContent = "Eliminar";
+      remove.setAttribute("aria-label", "Eliminar certificado de " + item.student_name + " — " + course);
+      actions.append(remove);
+      remove.onclick = async () => {
+        if (!window.confirm("Eliminar definitivamente o certificado de " + item.student_name + " (" + course + ")? O PDF também será apagado.")) return;
+        remove.disabled = true;
+        try {
+          const { data, error } = await db.from("mav_certificates").delete().eq("id", item.id).select("id").maybeSingle();
+          if (error) throw error;
+          if (!data) return status("Não foi possível eliminar o certificado.");
+          if (data && fields.results.rows.length === 1 && page > 0) page--;
+          await refreshHistory();
+          status("Certificado eliminado.");
+        } catch (error) { fail(error); }
+        finally { remove.disabled = false; }
+      };
+    }
   }
   fields.page.textContent = data.length ? "Página " + (page + 1) : "Nenhum certificado encontrado.";
   fields.previous.disabled = page === 0;
