@@ -151,17 +151,19 @@ fields.issueTab.onclick = () => showHistory(false);
 fields.searchForm.onsubmit = event => { event.preventDefault(); page = 0; refreshHistory(); };
 fields.previous.onclick = () => { if (page > 0) { page--; refreshHistory(); } };
 fields.next.onclick = () => { page++; refreshHistory(); };
-async function refreshHistory() {
-  const request = ++requestNumber;
-  const search = fields.search.value.trim();
+function certificateQuery(search, course) {
   let query = db.from("mav_certificates").select("id,student_name,student_code,course,grade,model,emitted_at");
   if (search) {
     const literal = search.replaceAll("\\", "\\\\").replace(/["%_]/g, character => "\\" + character);
     query = query.or('student_name.ilike."%' + literal + '%",student_code.ilike."%' + literal + '%"');
   }
-  if (fields.filterCourse.value) query = query.eq("course", fields.filterCourse.value);
+  if (course) query = query.eq("course", course);
+  return query.order("emitted_at", {ascending:false}).order("id");
+}
+async function refreshHistory() {
+  const request = ++requestNumber;
   fields.previous.disabled = fields.next.disabled = true;
-  const { data, error } = await query.order("emitted_at", {ascending:false}).order("id").range(page * pageSize, (page + 1) * pageSize);
+  const { data, error } = await certificateQuery(fields.search.value.trim(), fields.filterCourse.value).range(page * pageSize, (page + 1) * pageSize);
   if (request !== requestNumber) return;
   if (error) { fail(error); return; }
   fields.results.replaceChildren();
@@ -209,4 +211,51 @@ async function refreshHistory() {
   fields.previous.disabled = page === 0;
   fields.next.disabled = data.length <= pageSize;
 }
+const exportButton = document.createElement("button");
+exportButton.type = "button";
+exportButton.textContent = "Exportar Excel";
+fields.searchForm.querySelector(".actions").append(exportButton);
+
+exportButton.onclick = async () => {
+  if (!member || exportButton.disabled) return;
+  const sessionMember = member;
+  const search = fields.search.value.trim();
+  const course = fields.filterCourse.value;
+  const batchSize = 250;
+  const rows = [];
+  exportButton.disabled = true;
+  status("A preparar o ficheiro Excel…");
+  try {
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, error } = await certificateQuery(search, course).range(offset, offset + batchSize - 1);
+      if (error) throw error;
+      if (member !== sessionMember) return;
+      rows.push(...data);
+      if (data.length < batchSize) break;
+    }
+    if (!rows.length) return status("Não há certificados para exportar com estes filtros.");
+    const { utils, writeFile } = await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs");
+    if (member !== sessionMember) return;
+    const dateFormat = new Intl.DateTimeFormat("pt-PT", {timeZone:"Europe/Lisbon"});
+    const sheet = utils.aoa_to_sheet([
+      ["Formando", "Código do formando", "Módulo", "Nota (%)", "Modelo", "Data de emissão"],
+      ...rows.map(item => [
+        item.student_name,
+        item.student_code,
+        courses.find(course => course.id === item.course)?.label ?? item.course,
+        item.grade,
+        item.model === "ouro" ? "Ouro" : "Cinzento",
+        dateFormat.format(new Date(item.emitted_at))
+      ])
+    ]);
+    sheet["!cols"] = [34, 22, 24, 13, 16, 20].map(wch => ({ wch }));
+    sheet["!autofilter"] = { ref: sheet["!ref"] };
+    const workbook = utils.book_new();
+    utils.book_append_sheet(workbook, sheet, "Certificados emitidos");
+    writeFile(workbook, "Certificados_Modulos_Extra.xlsx");
+    status(rows.length === 1 ? "1 certificado exportado." : rows.length + " certificados exportados.");
+  } catch (error) { fail(error); }
+  finally { exportButton.disabled = false; }
+};
+
 loadSession().catch(fail);
